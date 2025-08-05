@@ -1,0 +1,36 @@
+name: Free RDP Setup
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: 🔽 Download Ngrok
+      run: Invoke-WebRequest https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip -OutFile ngrok.zip
+
+    - name: 📦 Extract Ngrok
+      run: Expand-Archive ngrok.zip
+
+    - name: 🔐 Authenticate Ngrok
+      run: .\ngrok\ngrok.exe authtoken $Env:NGROK_AUTH_TOKEN
+      env:
+        NGROK_AUTH_TOKEN: ${{ secrets.NGROK_AUTH_TOKEN }}
+
+    - name: 💻 Enable RDP
+      run: |
+        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+        New-NetFirewallRule -DisplayName "AllowRDP" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow
+        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+        net localgroup "Remote Desktop Users" "runneradmin" /add
+        Set-LocalUser -Name "runneradmin" -Password (ConvertTo-SecureString -AsPlainText "P@ssw0rd!" -Force)
+
+    - name: 🚪 Start Ngrok TCP Tunnel
+      run: Start-Process .\ngrok\ngrok.exe -ArgumentList "tcp 3389 --region=us"
+
+    - name: ⏳ Keep Session Alive
+      run: |
+        Write-Host "RDP is now accessible. Use Ngrok dashboard or logs to get IP:PORT."
+        while ($true) { Start-Sleep -Seconds 60 }
